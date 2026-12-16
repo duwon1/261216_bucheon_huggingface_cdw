@@ -3,3 +3,6 @@ maxUploadSize = 10
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"      # 개발용 Deploy 버튼을 숨긴다
