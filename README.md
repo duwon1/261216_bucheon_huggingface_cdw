@@ -1,11 +1,11 @@
-# 🔎 AI 판별기
+# 261216_bucheon_huggingface_cdw
 
-이미지나 글이 **AI로 만들어졌는지** 여러 허깅페이스 모델의 의견을 모아 알려 주는 웹 서비스입니다.
+🔎 **AI 판별기** — 이미지나 글이 **AI로 만들어졌는지** 여러 허깅페이스 모델의 의견을 모아 알려 주는 웹 서비스입니다.
 모델 의견이 갈리면 억지로 고르지 않고 **‘판단 보류’** 라고 답합니다.
 
 ![AI 판별기 실행 화면](screenshots/image.png)
 
-## 주요 기능
+## 기능
 
 - **이미지 판별**: 판별 전용 모델 2개가 동시에 투표해 AI가 만든 이미지인지 알려 줍니다.
 - **섞인 글 찾기**: 글을 구간으로 나눠 LLM 2개가 심사하고, AI로 의심되는 부분을 색으로 표시합니다.
@@ -13,9 +13,23 @@
 - **판단 보류와 신뢰도**: 모델 의견이 갈리면 억지로 고르지 않고 이유를 알려 줍니다.
 - **근거와 결과 내려받기**: 모델별 점수, 주목한 문장, 눈으로 확인할 부분을 보여 주고 파일로 저장합니다.
 
-![글을 구간별로 판별한 화면](screenshots/text.png)
+## 파일 구성
 
-## 설치와 실행
+```
+app.py            화면 (Streamlit)
+image_check.py    이미지 판별 (흔적 검사, 투표, 설명)
+text_check.py     글 판별 (LLM 심사, 인용 검증)
+verdict.py        판정 규칙
+hf.py             허깅페이스 호출, 오류 구분, 예비 모델
+cache.py          결과 저장
+config.py         모델과 기준값
+examples.py       화면의 예시 (예시 이미지는 FLUX.1-schnell 로 직접 생성)
+requirements.txt  필요한 라이브러리
+.env.example      환경 변수 예시
+tests/            테스트
+```
+
+## 설치
 
 Python 3.10 이상이 필요합니다.
 
@@ -25,20 +39,26 @@ cd 261216_bucheon_huggingface_cdw
 pip install -r requirements.txt
 ```
 
-`.env.example` 을 `.env` 로 복사하고 토큰을 넣습니다. 토큰은 [허깅페이스 설정](https://huggingface.co/settings/tokens)에서
-**Make calls to Inference Providers** 권한으로 발급합니다.
+## HF 토큰 설정 (HF_TOKEN)
+
+[허깅페이스 설정](https://huggingface.co/settings/tokens)에서 **Make calls to Inference Providers** 권한으로 토큰을 발급합니다.
+`.env.example` 을 `.env` 로 복사하고 토큰을 넣습니다.
 
 ```
 HF_TOKEN=여기에_토큰
 ```
 
+`.env` 는 `.gitignore` 에 등록돼 있어 깃에 올라가지 않습니다. 토큰은 코드에 쓰지 않고 환경 변수로만 읽습니다.
+
+## 실행
+
 ```bash
 streamlit run app.py
 ```
 
-브라우저에서 http://localhost:8501 을 엽니다. `.env` 는 `.gitignore` 에 있어 깃에 올라가지 않습니다.
+브라우저에서 http://localhost:8501 을 엽니다. 화면의 예시 이미지와 예시 글 버튼으로 바로 써 볼 수 있습니다.
 
-## 동작 방식
+## 동작 흐름도 (Flowchart)
 
 ```mermaid
 flowchart LR
@@ -65,6 +85,12 @@ flowchart LR
 | 평균 25점 이하 | AI 흔적이 적음 |
 | 그 사이 | 판단 보류 |
 
+## 실행 화면
+
+| 이미지 판별 | 글 판별 (구간별 결과) |
+|---|---|
+| ![이미지 판별 화면](screenshots/image.png) | ![글 판별 화면](screenshots/text.png) |
+
 ## 사용 모델
 
 | 용도 | 모델 (앞에서부터 사용, 실패하면 다음 모델) |
@@ -75,6 +101,8 @@ flowchart LR
 
 모델마다 다른 이름표(`artificial`/`human`, `ai`/`hum`, `FAKE`/`REAL`)는 코드가 ‘AI 확률’ 하나로 통일합니다.
 모델은 `.env` 에서 바꿀 수 있습니다.
+
+---
 
 ## 실제 서비스에서 참고한 점
 
@@ -145,20 +173,6 @@ AI 이미지는 잘 잡지만 **실제 사진을 AI로 잘못 보는 경우가 �
 
 올린 이미지와 글은 판별을 위해 허깅페이스와 그 모델 제공사로 전송됩니다. 이미지의 촬영 위치 같은 메타데이터는 보내기 전에 지웁니다.
 이 앱은 원본을 저장하지 않지만, 저장된 결과(`cache/`)에는 모델이 인용한 글 일부가 남습니다.
-
-## 파일 구성
-
-```
-app.py            화면
-image_check.py    이미지 판별 (흔적 검사, 투표, 설명)
-text_check.py     글 판별 (LLM 심사, 인용 검증)
-verdict.py        판정 규칙
-hf.py             허깅페이스 호출, 오류 구분, 예비 모델
-cache.py          결과 저장
-config.py         모델과 기준값
-examples.py       화면의 예시 (예시 이미지는 FLUX.1-schnell 로 직접 생성)
-tests/            테스트
-```
 
 ## 테스트
 
