@@ -17,16 +17,11 @@ def _name(model: str) -> str:
     return model.split("/")[-1]
 
 
-def _model_reasons(votes: list[dict], what: str) -> tuple[list[str], list[str]]:
-    """모델별 점수를 AI 쪽 이유 / 사람 쪽 이유로 나눈다. 애매한 점수는 어느 쪽에도 넣지 않는다."""
-    ai, human = [], []
-    for v in votes:
-        line = f"{_name(v['model'])} 모델이 {what}일 가능성을 {score_text(v['ai'])}으로 봤어요"
-        if v["ai"] >= config.AI_LINE:
-            ai.append(line)
-        elif v["ai"] <= config.HUMAN_LINE:
-            human.append(line)
-    return ai, human
+def _model_reasons(votes: list[dict]) -> tuple[list[str], list[str]]:
+    """모델별 점수를 한 줄씩으로 묶어 AI 쪽 / 사람 쪽에 넣는다. 애매한 점수는 어느 쪽에도 넣지 않는다."""
+    ai = [f"{_name(v['model'])} {score_text(v['ai'])}" for v in votes if v["ai"] >= config.AI_LINE]
+    human = [f"{_name(v['model'])} {score_text(v['ai'])}" for v in votes if v["ai"] <= config.HUMAN_LINE]
+    return ([f"AI 쪽으로 본 모델: {' · '.join(ai)}"] if ai else [], [f"사람 쪽으로 본 모델: {' · '.join(human)}"] if human else [])
 
 
 def _unique(items: list[str], limit: int = 5) -> list[str]:
@@ -40,7 +35,7 @@ def _unique(items: list[str], limit: int = 5) -> list[str]:
 
 def for_image(r: dict) -> dict:
     """{'summary', 'ai': [...], 'human': [...], 'notes': [...]}"""
-    ai, human = _model_reasons(r["votes"], "AI가 만든 이미지")
+    ai, human = _model_reasons(r["votes"])
     by_trace = any(t["side"] == "ai" for t in r["traces"])
     for t in r["traces"]:
         if t["side"] == "ai":
@@ -75,7 +70,7 @@ def for_image(r: dict) -> dict:
 
 
 def for_text(r: dict) -> dict:
-    ai, human = _model_reasons(r["votes"], "AI가 쓴 글")
+    ai, human = _model_reasons(r["votes"])
     for v in r["votes"]:
         for s in v.get("signals", []):
             line = f"“{s['quote']}” — {s['reason']}"
@@ -83,20 +78,19 @@ def for_text(r: dict) -> dict:
 
     sections = r.get("sections", [])
     if len(sections) > 1:
-        for i, s in enumerate(sections, 1):
-            if s["ai"] is None:
-                continue
-            if s["ai"] >= config.SECTION_AI:
-                ai.append(f"구간 {i}은 AI가 쓴 글일 가능성이 {score_text(s['ai'])}으로 높게 나왔어요")
-            elif s["ai"] <= config.SECTION_HUMAN:
-                human.append(f"구간 {i}은 사람이 쓴 글 같다고 봤어요 ({score_text(s['ai'])})")
+        high = [f"구간 {i}({score_text(s['ai'])})" for i, s in enumerate(sections, 1) if s["ai"] is not None and s["ai"] >= config.SECTION_AI]
+        low = [f"구간 {i}({score_text(s['ai'])})" for i, s in enumerate(sections, 1) if s["ai"] is not None and s["ai"] <= config.SECTION_HUMAN]
+        if high:
+            ai.append("AI로 의심된 구간: " + " · ".join(high))
+        if low:
+            human.append("사람 쪽으로 본 구간: " + " · ".join(low))
 
     stats = r.get("stats") or {}
     if stats.get("sentences", 0) >= 4:         # 문장 수가 적으면 수치가 의미 없다
         if stats["variation"] >= 0.6:
-            human.append(f"[참고 신호] 문장 길이가 들쭉날쭉해요 (변화 {stats['variation']}). 사람 글에서 흔한 모습이에요")
+            human.append(f"[참고] 문장 길이가 들쭉날쭉해요. 사람 글에서 흔한 모습이에요")
         elif stats["variation"] <= 0.3:
-            ai.append(f"[참고 신호] 문장 길이가 비슷비슷해요 (변화 {stats['variation']}). AI 글에서 흔한 모습이에요")
+            ai.append(f"[참고] 문장 길이가 비슷비슷해요. AI 글에서 흔한 모습이에요")
 
     notes = ["문체만 보고 한 추정이에요. 사람이 다듬은 AI 글은 놓치고, 법률·공문서처럼 원래 딱딱한 글은 구별하기 어려워요."]
     if r["verdict"] == verdict.HOLD:
@@ -117,4 +111,4 @@ def for_text(r: dict) -> dict:
         summary = f"심사 모델 {n}개의 평균이 {score_text(r['score'])}이고 의견이 일치해서 AI가 쓴 흔적이 적다고 봤어요."
     else:
         summary = r["reason"]
-    return {"summary": summary, "ai": _unique(ai, 6), "human": _unique(human, 6), "notes": notes}
+    return {"summary": summary, "ai": _unique(ai, 5), "human": _unique(human, 5), "notes": notes}

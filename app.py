@@ -21,8 +21,24 @@ st.set_page_config(page_title="AI 판별기", page_icon="🔎", layout="centered
 side = st.sidebar.container()
 
 
+SIZES = {"작게": 0.92, "보통": 1.02, "크게": 1.2, "아주 크게": 1.4}
+SPACES = {"좁게": 1.55, "보통": 1.85, "넓게": 2.2}
+
+
+def readable() -> str:
+    """읽기 설정(글자 크기·줄 간격·굵기)을 인라인 스타일로 만든다. 한글은 단어 중간에서 줄을 바꾸지 않는다."""
+    weight = 700 if st.session_state.get("view_bold") else 400
+    return (f"word-break:keep-all;overflow-wrap:break-word;font-weight:{weight};"
+            f"font-size:{SIZES[st.session_state.get('view_size', '보통')]}rem;"
+            f"line-height:{SPACES[st.session_state.get('view_space', '보통')]}")
+
+
 def render_sidebar() -> None:
     with side:
+        with st.expander("🔤 보기 설정 (설명·구간 글)"):
+            st.radio("글자 크기", list(SIZES), index=1, key="view_size", horizontal=True)
+            st.radio("줄 간격", list(SPACES), index=1, key="view_space", horizontal=True)
+            st.checkbox("글자 굵게", key="view_bold")
         st.subheader("🧮 이번 서버 실행의 사용량")
         log = hf.usage_log()
         real = [u for u in log if not u["cached"]]
@@ -60,20 +76,33 @@ ICONS = {verdict.AI: "🤖", verdict.HUMAN: "🙂", verdict.HOLD: "⚖️", verd
 score_text = explain.score_text
 
 
+def _why_item(x: str) -> str:
+    """이유 한 줄. 글에서 따온 문장은 짧게 자르고 옅은 바탕에 두며, 이유는 다음 줄에 보통 굵기로 보여 준다."""
+    if x.startswith("“") and "” — " in x:
+        quote, reason = x[1:].split("” — ", 1)
+        quote = quote if len(quote) <= 40 else quote[:40] + "…"
+        return (f'<li style="margin-bottom:1.1rem"><span style="background:rgba(128,128,128,.22);padding:.15rem .5rem;'
+                f'border-radius:4px;font-weight:500">“{html.escape(quote)}”</span>'
+                f'<div style="margin-top:.45rem">{html.escape(reason)}</div></li>')
+    return f'<li style="margin-bottom:1.1rem">{html.escape(x)}</li>'
+
+
+def _why_card(title: str, items: list[str], rgb: str) -> str:
+    body = ("<ul style='margin:.9rem 0 0;padding-left:1.4rem'>" + "".join(_why_item(x) for x in items) + "</ul>"
+            if items else "<div style='margin-top:.6rem;opacity:.6'>해당하는 근거를 찾지 못했어요.</div>")
+    return (f'<div style="border-left:5px solid rgb({rgb});background:rgba({rgb},.12);padding:1.1rem 1.3rem .3rem;'
+            f'margin:1rem 0;border-radius:6px;{readable()}"><b style="font-size:1.12em;font-weight:700">{title}</b>{body}</div>')
+
+
 def show_why(w: dict) -> None:
-    """판정 이유: 요약, AI라고 본 이유, 사람이 만든 것으로 본 이유, 알아 둘 점."""
+    """판정 이유: 요약 → AI라고 본 이유 → 사람이 만든 것으로 본 이유 → (접어 둔) 알아 둘 점."""
     st.subheader("🧐 왜 이렇게 판정했나요?")
-    st.write(w["summary"])
-    left, right = st.columns(2)
-    for col, title, items in ((left, "🤖 AI라고 본 이유", w["ai"]), (right, "🙂 사람이 만든 것으로 본 이유", w["human"])):
-        with col:
-            st.markdown(f"**{title}**")
-            if items:
-                st.markdown("\n".join(f"- {plain(x)}" for x in items))
-            else:
-                st.caption("해당하는 근거를 찾지 못했어요.")
+    st.info(w["summary"])
+    st.html(_why_card("🤖 AI라고 본 이유", w["ai"], "255,150,0") + _why_card("🙂 사람이 만든 것으로 본 이유", w["human"], "0,170,100"))
     if w["notes"]:
-        st.markdown("**⚠️ 알아 둘 점**\n" + "\n".join(f"- {plain(x)}" for x in w["notes"]))
+        with st.expander("⚠️ 알아 둘 점"):
+            for x in w["notes"]:
+                st.markdown(f"- {plain(x)}")
 
 
 def report(r: dict, kind: str) -> str:
@@ -105,8 +134,8 @@ def show_sections(sections: list[dict]) -> None:
             color, name = "0,170,100", "사람 쪽"
         else:
             color, name = "128,128,128", "애매함"
-        parts.append(f'<div style="background:rgba({color},.16);border-left:4px solid rgb({color});padding:.6rem .8rem;'
-                     f'margin-bottom:.5rem;border-radius:4px;overflow-wrap:anywhere"><small><b>구간 {i} · {name}</b></small><br>'
+        parts.append(f'<div style="background:rgba({color},.16);border-left:4px solid rgb({color});padding:.9rem 1.1rem;'
+                     f'margin-bottom:.8rem;border-radius:4px;{readable()}"><small><b>구간 {i} · {name}</b></small><br>'
                      f'{html.escape(s["text"].strip()).replace(chr(10), "<br>")}</div>')
     st.markdown("**구간별 결과**")
     st.html("".join(parts))

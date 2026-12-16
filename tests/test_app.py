@@ -245,7 +245,9 @@ class ExplainTests(Base):
 
     def test_image_ai_by_models(self):
         w = explain.for_image(self.image([0.99, 0.9]))
-        self.assertEqual(len(w["ai"]), 2)
+        self.assertEqual(len(w["ai"]), 1)                       # 모델 점수는 한 줄로 묶는다
+        self.assertIn("m0", w["ai"][0])
+        self.assertIn("m1", w["ai"][0])
         self.assertEqual(w["human"], [])
         self.assertIn("추정", " ".join(w["notes"]))
 
@@ -258,7 +260,7 @@ class ExplainTests(Base):
     def test_image_human_has_camera_and_caveat(self):
         t = [{"side": "camera", "text": "카메라 정보: Apple"}]
         w = explain.for_image(self.image([0.01, 0.02], t))
-        self.assertEqual(len(w["human"]), 3)
+        self.assertEqual(len(w["human"]), 2)
         self.assertIn("증거", " ".join(w["notes"]))
 
     def test_image_hold_explains_disagreement(self):
@@ -280,7 +282,7 @@ class ExplainTests(Base):
         w = explain.for_text(self.text())
         self.assertEqual(sum("첫째" in x for x in w["ai"]), 1)
         self.assertTrue(any("장화" in x for x in w["human"]))
-        self.assertTrue(any("참고 신호" in x for x in w["ai"]))
+        self.assertTrue(any("[참고]" in x for x in w["ai"]))
 
     def test_text_mixed_lists_sections(self):
         r = self.text(verdict=verdict.MIXED, sections=[{"text": "a", "ai": .02}, {"text": "b", "ai": .98}])
@@ -297,7 +299,7 @@ class ExplainTests(Base):
 
     def test_stats_ignored_for_few_sentences(self):
         w = explain.for_text(self.text(stats={"sentences": 2, "variation": .0}))
-        self.assertFalse(any("참고 신호" in x for x in w["ai"]))
+        self.assertFalse(any("[참고]" in x for x in w["ai"]))
 
 
 class UiTests(Base):
