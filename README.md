@@ -111,7 +111,7 @@ flowchart LR
 | 서비스 | 참고한 점 | 이 앱에 적용한 방식 |
 |---|---|---|
 | [GPTZero](https://support.gptzero.me/articles/7549392421-how-do-i-interpret-results-from-gptzero-s-advanced-sentence-scanning) | AI·혼합·사람 구분, 문장 색칠, 신뢰도 단계 | ‘일부 구간이 AI로 의심됨’ 판정, 구간 색칠, 신뢰도 표시 |
-| [GPT킬러](https://www.itworld.co.kr/article/3548967/) | 문서를 문단 단위로 나눠 분석 | 글을 최대 12개 구간으로 나눠 호출 한 번에 채점 |
+| [GPT킬러](https://www.itworld.co.kr/article/3548967/) | 문서를 문단 단위로 나눠 분석 | 글을 최대 20개 구간으로 나눠 호출 한 번에 채점 |
 | [Turnitin](https://helpcenter.turnitin.com/hc/en-us/articles/46245332050317-Why-is-the-AI-Writing-Detection-report-score-showing-as) | 오탐을 줄이려고 낮은 점수는 숫자를 숨김 | 25점보다 낮으면 ‘25점 미만’으로만 표시 |
 | [Hive](https://docs.thehive.ai/docs/ai-image-and-video-detection) | AI 여부와 만든 도구를 나눠 알림 | 파일에 생성 도구 이름이 남아 있으면 표시 |
 
@@ -157,7 +157,7 @@ flowchart LR
 ## 한도·비용 대응
 
 - **결과 저장**: 같은 이미지나 글은 7일 동안 저장된 결과를 써서 다시 호출하지 않습니다.
-- **입력 줄이기**: 이미지는 1024px로 줄이고 글은 앞 3,000자만 보냅니다. 100자 미만인 글은 호출하지 않습니다.
+- **입력 줄이기**: 이미지는 30MB까지 받아 1024px로 줄여 보내고 글은 앞 10,000자만 보냅니다. 100자 미만인 글은 호출하지 않습니다.
 - **필요할 때만 호출**: 이미지 설명은 버튼을 눌렀을 때만 실행합니다.
 - **오류별 안내**: 한도 초과(429), 크레딧 소진(402), 토큰 오류(401), 시간 초과를 구분해 할 일을 알려 줍니다.
 - **모델 실패 대응**: 판별 모델은 2개뿐이라 하나가 실패하면 남은 모델 의견만으로 ‘판단 보류’를 냅니다(억지로 판정하지 않습니다). 토큰 오류는 바로 멈춥니다.
