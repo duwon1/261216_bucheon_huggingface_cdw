@@ -238,7 +238,8 @@ class TextTests(Base):
 
 class ExplainTests(Base):
     def image(self, scores, traces=(), **extra):
-        votes = [{"model": f"org/m{i}", "ai": a} for i, a in enumerate(scores)]
+        ids = ["haywoodsloan/ai-image-detector-deploy", "Ateeqq/ai-vs-human-image-detector"]
+        votes = [{"model": ids[i], "ai": a} for i, a in enumerate(scores)]
         r = {**verdict.combine(votes), "votes": votes, "errors": [], "traces": list(traces), "small": False}
         r.update(extra)
         return r
@@ -246,8 +247,8 @@ class ExplainTests(Base):
     def test_image_ai_by_models(self):
         w = explain.for_image(self.image([0.99, 0.9]))
         self.assertEqual(len(w["ai"]), 1)                       # 모델 점수는 한 줄로 묶는다
-        self.assertIn("m0", w["ai"][0])
-        self.assertIn("m1", w["ai"][0])
+        self.assertIn("ai-image-detector-deploy", w["ai"][0])
+        self.assertIn("ai-vs-human-image-detector", w["ai"][0])
         self.assertEqual(w["human"], [])
         self.assertIn("추정", " ".join(w["notes"]))
 
@@ -270,9 +271,9 @@ class ExplainTests(Base):
         self.assertIn("갈렸", w["summary"])
 
     def text(self, **extra):
-        votes = [{"model": "a/x", "ai": .9, "signals": [{"quote": "첫째", "reason": "기계적 나열", "side": "ai"},
+        votes = [{"model": "google/gemma-4-31B-it", "ai": .9, "signals": [{"quote": "첫째", "reason": "기계적 나열", "side": "ai"},
                                                       {"quote": "장화", "reason": "구체적 경험", "side": "human"}]},
-                 {"model": "b/y", "ai": .8, "signals": [{"quote": "첫째", "reason": "기계적 나열", "side": "ai"}]}]
+                 {"model": "zai-org/GLM-5.3", "ai": .8, "signals": [{"quote": "첫째", "reason": "기계적 나열", "side": "ai"}]}]
         r = {**verdict.combine(votes), "votes": votes, "errors": [], "sections": [], "stats": {"sentences": 6, "variation": .2},
              "short": False, "cut": False}
         r.update(extra)
@@ -292,7 +293,7 @@ class ExplainTests(Base):
         self.assertIn("섞여", w["summary"])
 
     def test_text_notes_for_short_cut_and_failed_models(self):
-        r = self.text(short=True, cut=True, errors=[hf.ModelError("a/x", "timeout")])
+        r = self.text(short=True, cut=True, errors=[hf.ModelError("google/gemma-4-31B-it", "timeout")])
         notes = " ".join(explain.for_text(r)["notes"])
         for word in ("짧을수록", "앞부분", "응답하지 못한"):
             self.assertIn(word, notes)
