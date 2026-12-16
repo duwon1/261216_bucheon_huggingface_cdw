@@ -6,21 +6,19 @@ def _models(env_name: str, default: list[str]) -> list[str]:
     return [m.strip() for m in os.getenv(env_name, "").split(",") if m.strip()] or default
 
 
-# 이미지: AI 이미지 판별 전용 모델. 앞의 IMAGE_VOTERS 개가 투표하고 나머지는 예비
+# 이미지: AI 이미지 판별 전용 모델 2개가 동시에 투표한다.
+# 판별 모델 5개를 정답 있는 12장으로 시험해 정답이 가장 많았던 2개만 남겼다 (11/12, 10/12). 나머지는 6/12 이하였다.
 IMAGE_MODELS = _models("HF_IMAGE_MODELS", [
-    "Ateeqq/ai-vs-human-image-detector",
     "haywoodsloan/ai-image-detector-deploy",
-    "dima806/ai_vs_real_image_detection",
-    "umm-maybe/AI-image-detector",
-    "Smogy/SMOGY-Ai-images-detector",
+    "Ateeqq/ai-vs-human-image-detector",
 ])
-IMAGE_VOTERS = 2        # 시험에서 umm-maybe 는 AI 이미지를 놓치고 SMOGY 는 실제 사진을 AI 로 봐서 예비로 내렸다
+IMAGE_VOTERS = 2
 
-# 글: 서로 다른 계열의 LLM 이 심사한다. 앞의 TEXT_VOTERS 개가 투표하고 나머지는 예비
+# 글: 서로 다른 계열의 LLM 2개가 동시에 심사한다.
+# 후보 5개를 정답 있는 글 7개로 시험해 정답이 가장 많고 사람 글을 AI 로 오판하지 않은 2개만 남겼다 (각 6/7).
 TEXT_MODELS = _models("HF_TEXT_MODELS", [
-    "openai/gpt-oss-120b",
-    "meta-llama/Llama-3.3-70B-Instruct",
     "google/gemma-4-31B-it",
+    "zai-org/GLM-5.3",
 ])
 TEXT_VOTERS = 2
 
@@ -32,7 +30,6 @@ EXPLAIN_MODELS = _models("HF_EXPLAIN_MODELS", [
 
 # 판정 기준 (AI 확률의 평균)
 AI_LINE = 0.75          # 이상이면 'AI 생성 가능성 높음'
-TEXT_AI_LINE = 0.85     # 글은 더 엄격하게 본다 (시험에서 사람이 쓴 헌법 전문이 81점을 받았다)
 HUMAN_LINE = 0.25       # 이하면 'AI 흔적이 적음'
 MAX_SPREAD = 0.50       # 모델 의견 차이가 이보다 크면 '판단 보류'
 MIN_VOTES = 2           # 의견이 이보다 적으면 '판단 보류'

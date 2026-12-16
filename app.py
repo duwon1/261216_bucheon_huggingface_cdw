@@ -11,6 +11,7 @@ import streamlit as st
 
 import config
 import examples
+import explain
 import hf
 import image_check
 import text_check
@@ -31,7 +32,7 @@ def render_sidebar() -> None:
         st.metric("LLM 토큰", f"{sum(u['tokens'] for u in real):,}")
         st.caption("같은 이미지나 글은 저장된 결과를 써서 다시 호출하지 않아요.")
         st.subheader("🤖 사용 모델")
-        st.caption("앞 모델이 실패하면 다음 모델이 대신해요.")
+        st.caption("투표 모델은 함께 판별해요. 한 모델이 실패하면 남은 모델의 의견만으로 판정하고, 그러면 ‘판단 보류’가 나올 수 있어요.")
         for title, models in (("이미지 판별", config.IMAGE_MODELS), ("글 심사", config.TEXT_MODELS),
                               ("이미지 설명", config.EXPLAIN_MODELS)):
             st.markdown(f"**{title}**  \n" + "  \n".join(f"`{m}`" for m in models))
@@ -56,17 +57,33 @@ def show_failure(e: Exception) -> None:
 ICONS = {verdict.AI: "🤖", verdict.HUMAN: "🙂", verdict.HOLD: "⚖️", verdict.MIXED: "🧩"}
 
 
-def score_text(score: float) -> str:
-    """낮은 점수의 차이는 의미가 적어 '25점 미만'으로만, 아주 높은 점수는 확정처럼 읽히지 않게 '99점 이상'으로 보여 준다."""
-    if score < config.HUMAN_LINE:
-        return f"{config.HUMAN_LINE * 100:.0f}점 미만"
-    return "99점 이상" if score >= 0.99 else f"{score * 100:.0f}점"
+score_text = explain.score_text
+
+
+def show_why(w: dict) -> None:
+    """판정 이유: 요약, AI라고 본 이유, 사람이 만든 것으로 본 이유, 알아 둘 점."""
+    st.subheader("🧐 왜 이렇게 판정했나요?")
+    st.write(w["summary"])
+    left, right = st.columns(2)
+    for col, title, items in ((left, "🤖 AI라고 본 이유", w["ai"]), (right, "🙂 사람이 만든 것으로 본 이유", w["human"])):
+        with col:
+            st.markdown(f"**{title}**")
+            if items:
+                st.markdown("\n".join(f"- {plain(x)}" for x in items))
+            else:
+                st.caption("해당하는 근거를 찾지 못했어요.")
+    if w["notes"]:
+        st.markdown("**⚠️ 알아 둘 점**\n" + "\n".join(f"- {plain(x)}" for x in w["notes"]))
 
 
 def report(r: dict, kind: str) -> str:
     """내려받을 결과 보고서. 원문은 넣지 않는다."""
-    lines = [f"# AI 판별 결과 ({kind})", "", f"- 판정: {r['verdict']}", f"- 이유: {r['reason']}",
-             f"- 평균 AI 점수: {score_text(r['score'])}", f"- 신뢰도: {r['confidence']}", "", "## 모델별 점수"]
+    why = explain.for_image(r) if kind == "이미지" else explain.for_text(r)
+    lines = [f"# AI 판별 결과 ({kind})", "", f"- 판정: {r['verdict']}", f"- 평균 AI 점수: {score_text(r['score'])}",
+             f"- 신뢰도: {r['confidence']}", "", "## 왜 이렇게 판정했나요?", why["summary"], "",
+             "### AI라고 본 이유"] + [f"- {x}" for x in why["ai"] or ["해당하는 근거를 찾지 못했어요."]] + [
+             "", "### 사람이 만든 것으로 본 이유"] + [f"- {x}" for x in why["human"] or ["해당하는 근거를 찾지 못했어요."]] + [
+             "", "### 알아 둘 점"] + [f"- {x}" for x in why["notes"]] + ["", "## 모델별 점수"]
     lines += [f"- {v['model']}: {score_text(v['ai'])}" for v in r["votes"]]
     if r.get("traces"):
         lines += ["", "## 파일에 남은 흔적"] + [f"- {t['text']}" for t in r["traces"]]
@@ -136,6 +153,7 @@ def image_tab() -> None:
         return
     r = saved["result"]
     show_verdict(r, "이미지를")
+    show_why(explain.for_image(r))
     if r["small"]:
         st.info(f"이미지가 작아(긴 변 {config.IMAGE_SMALL_SIDE}px 미만) 신뢰도가 낮아요. 가능하면 원본 파일로 확인해 보세요.")
     st.markdown("**파일에 남은 흔적**")
@@ -184,6 +202,7 @@ def text_tab() -> None:
         return
     r = saved["result"]
     show_verdict(r, "글을")
+    show_why(explain.for_text(r))
     if r["short"]:
         st.info(f"글이 {config.TEXT_SHORT}자보다 짧아 신뢰도가 낮아요. 더 긴 글로 확인해 보세요.")
     if r["cut"]:

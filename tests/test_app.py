@@ -15,6 +15,7 @@ from streamlit.testing.v1 import AppTest
 import cache
 import config
 import examples
+import explain
 import hf
 import image_check
 import text_check
@@ -211,8 +212,8 @@ class TextTests(Base):
         r = text_check.check(KO)
         self.assertEqual((r["verdict"], len(r["votes"])), (verdict.HUMAN, 2))
 
-    def test_formal_human_text_score_is_not_called_ai(self):
-        self.replies = {"t1": chat(82), "t2": chat(80)}         # 실제 시험에서 헌법 전문이 받은 점수
+    def test_scores_below_the_line_are_held(self):
+        self.replies = {"t1": chat(72), "t2": chat(70)}
         self.assertEqual(text_check.check(KO)["verdict"], verdict.HOLD)
 
     def test_fake_quotes_dropped(self):
@@ -233,6 +234,70 @@ class TextTests(Base):
         with self.assertRaises(text_check.TextError):
             text_check.check("짧은 글")
         self.assertEqual(self.calls, [])
+
+
+class ExplainTests(Base):
+    def image(self, scores, traces=(), **extra):
+        votes = [{"model": f"org/m{i}", "ai": a} for i, a in enumerate(scores)]
+        r = {**verdict.combine(votes), "votes": votes, "errors": [], "traces": list(traces), "small": False}
+        r.update(extra)
+        return r
+
+    def test_image_ai_by_models(self):
+        w = explain.for_image(self.image([0.99, 0.9]))
+        self.assertEqual(len(w["ai"]), 2)
+        self.assertEqual(w["human"], [])
+        self.assertIn("추정", " ".join(w["notes"]))
+
+    def test_image_trace_comes_first_and_is_stronger(self):
+        t = [{"side": "ai", "text": "생성 도구 흔적"}]
+        w = explain.for_image(self.image([0.1, 0.1], t, verdict=verdict.AI))
+        self.assertEqual(w["ai"][0], "생성 도구 흔적")
+        self.assertIn("흔적", w["summary"])
+
+    def test_image_human_has_camera_and_caveat(self):
+        t = [{"side": "camera", "text": "카메라 정보: Apple"}]
+        w = explain.for_image(self.image([0.01, 0.02], t))
+        self.assertEqual(len(w["human"]), 3)
+        self.assertIn("증거", " ".join(w["notes"]))
+
+    def test_image_hold_explains_disagreement(self):
+        r = self.image([0.99, 0.01])
+        w = explain.for_image(r)
+        self.assertEqual((len(w["ai"]), len(w["human"])), (1, 1))
+        self.assertIn("갈렸", w["summary"])
+
+    def text(self, **extra):
+        votes = [{"model": "a/x", "ai": .9, "signals": [{"quote": "첫째", "reason": "기계적 나열", "side": "ai"},
+                                                      {"quote": "장화", "reason": "구체적 경험", "side": "human"}]},
+                 {"model": "b/y", "ai": .8, "signals": [{"quote": "첫째", "reason": "기계적 나열", "side": "ai"}]}]
+        r = {**verdict.combine(votes), "votes": votes, "errors": [], "sections": [], "stats": {"sentences": 6, "variation": .2},
+             "short": False, "cut": False}
+        r.update(extra)
+        return r
+
+    def test_text_signals_split_by_side_and_deduped(self):
+        w = explain.for_text(self.text())
+        self.assertEqual(sum("첫째" in x for x in w["ai"]), 1)
+        self.assertTrue(any("장화" in x for x in w["human"]))
+        self.assertTrue(any("참고 신호" in x for x in w["ai"]))
+
+    def test_text_mixed_lists_sections(self):
+        r = self.text(verdict=verdict.MIXED, sections=[{"text": "a", "ai": .02}, {"text": "b", "ai": .98}])
+        w = explain.for_text(r)
+        self.assertTrue(any("구간 2" in x for x in w["ai"]))
+        self.assertTrue(any("구간 1" in x for x in w["human"]))
+        self.assertIn("섞여", w["summary"])
+
+    def test_text_notes_for_short_cut_and_failed_models(self):
+        r = self.text(short=True, cut=True, errors=[hf.ModelError("a/x", "timeout")])
+        notes = " ".join(explain.for_text(r)["notes"])
+        for word in ("짧을수록", "앞부분", "응답하지 못한"):
+            self.assertIn(word, notes)
+
+    def test_stats_ignored_for_few_sentences(self):
+        w = explain.for_text(self.text(stats={"sentences": 2, "variation": .0}))
+        self.assertFalse(any("참고 신호" in x for x in w["ai"]))
 
 
 class UiTests(Base):
@@ -263,6 +328,7 @@ class UiTests(Base):
         at.button(key="btn_image").click().run()
         self.assertFalse(at.exception)
         self.assertIn(verdict.AI, at.error[0].value)
+        self.assertTrue(any("왜 이렇게 판정했나요?" in x.value for x in at.subheader))
 
     def test_limit_message(self):
         self.replies = {m: HTTPError(429) for m in ("t1", "t2", "t3")}

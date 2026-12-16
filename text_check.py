@@ -109,7 +109,7 @@ def check(raw: str) -> dict:
         return hf.call(model, "글 심사", cache.key("text", model, SYSTEM, text), fn)
 
     votes, errors = hf.panel(config.TEXT_MODELS, config.TEXT_VOTERS, judge)
-    result, short = verdict.combine(votes, config.TEXT_AI_LINE), len(text) < config.TEXT_SHORT
+    result, short = verdict.combine(votes), len(text) < config.TEXT_SHORT
     scores = verdict.combine_sections(votes, len(sections))
     if verdict.is_mixed(scores):
         result.update(verdict=verdict.MIXED, reason="AI처럼 보이는 구간과 사람이 쓴 것 같은 구간이 함께 있어요.")
