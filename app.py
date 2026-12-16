@@ -21,24 +21,13 @@ st.set_page_config(page_title="AI 판별기", page_icon="🔎", layout="centered
 side = st.sidebar.container()
 
 
-SIZES = {"작게": 0.92, "보통": 1.02, "크게": 1.2, "아주 크게": 1.4}
-SPACES = {"좁게": 1.55, "보통": 1.85, "넓게": 2.2}
-
-
 def readable() -> str:
-    """읽기 설정(글자 크기·줄 간격·굵기)을 인라인 스타일로 만든다. 한글은 단어 중간에서 줄을 바꾸지 않는다."""
-    weight = 700 if st.session_state.get("view_bold") else 400
-    return (f"word-break:keep-all;overflow-wrap:break-word;font-weight:{weight};"
-            f"font-size:{SIZES[st.session_state.get('view_size', '보통')]}rem;"
-            f"line-height:{SPACES[st.session_state.get('view_space', '보통')]}")
+    """한글은 단어 중간에서 줄을 바꾸지 않고, 줄 간격은 넉넉히 둔다."""
+    return "word-break:keep-all;overflow-wrap:break-word;line-height:1.85;font-size:1.02rem"
 
 
 def render_sidebar() -> None:
     with side:
-        with st.expander("🔤 보기 설정 (설명·구간 글)"):
-            st.radio("글자 크기", list(SIZES), index=1, key="view_size", horizontal=True)
-            st.radio("줄 간격", list(SPACES), index=1, key="view_space", horizontal=True)
-            st.checkbox("글자 굵게", key="view_bold")
         st.subheader("🧮 이번 서버 실행의 사용량")
         log = hf.usage_log()
         real = [u for u in log if not u["cached"]]
